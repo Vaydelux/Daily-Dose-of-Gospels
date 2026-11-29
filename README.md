@@ -4,8 +4,8 @@
 counseling chat. Verse & Parable of the Day, a gentle forum, a Christ-centered AI
 counselor that prays first, a room of original instrumental worship music, and an
 online **Bible reader** that opens like the real thing — leather cover, gilded 3D
-page-turns, red-letter words of Christ, read-aloud narration, and a four-layer
-cache (memory → IndexedDB → prefetch → immutable CDN proxy) so pages turn instantly
+page-turns, red-letter words of Christ, read-aloud narration, and a three-layer
+lookup (memory → IndexedDB → cached network proxy), with adjacent-chapter prefetch so pages turn instantly
 and stay readable offline.
 
 > “Come to me, all you who are weary and burdened, and I will give you rest.” — Matthew 11:28
@@ -39,7 +39,8 @@ Set `OPENAI_API_KEY` to use the exact models from the spec (`gpt-4o-mini`,
 
 ## Build & run
 
-- `bun run build` — plain Next build (what Vercel runs).
+- `bun run build` — Prisma generation and the standard Next.js production build (what Vercel runs).
+- `bun run verify:cache` — isolated Chromium + real IndexedDB qualification (local/CI only; Vercel intentionally excludes `scripts/`).
 - `bun run build:standalone` — build **and** stage `output: "standalone"`
   (copies `public/` + `.next/static` into `.next/standalone`). Used for the
   self-hosted server: `bun run start`.

@@ -1,0 +1,11 @@
+# Chapter cache reliability qualification
+
+Source baseline 09859cb. Fix transaction lifetime: write/count/evict in one readwrite transaction, preserving the freshly stored chapter. Enforce 80-entry memory bound on every promotion and refresh existing entries before eviction. Persistent recency is updated on shelf reads and writes (not every memory hit). Clear failed database-open promises after a bounded retry interval and close late successful opens; invalidate handles on version changes. Preserve memory fallback and in-flight request coalescing. Prefetch success means session memory availability, not guaranteed persistent storage.
+
+The dedicated GitHub Actions workflow runs ten native Chromium checks against synthetic fixtures using the actual transpiled chapter store and real IndexedDB, with isolated origins/contexts and at most two concurrent checks. No production database, account, scripture API, or AI calls are used. Browser tooling is pinned and installed outside the application dependency graph. Local: npm ci; npm run verify:cache (set QUALIFICATION_CHROMIUM to a local Chromium executable on non-Linux). Vercel's `.vercelignore` intentionally excludes `scripts/`, so the ordinary Vercel build remains `prisma generate && next build`; cache qualification runs in GitHub Actions, not in the Vercel build. Results must be observed before merge. No migrations or UI changes. This is a cache module qualification, not full offline PWA or physical-device certification.
+
+## Transaction-wide recency clock
+The IndexedDB schema is version 2 and adds a `meta` store. All tabs allocate strictly increasing recency values inside the same readwrite transaction, so multiple reads in one millisecond cannot make eviction order ambiguous. The browser suite fixes `Date.now()` to a constant while checking that the touched chapter survives the next eviction.
+
+## Upgrade compatibility
+The browser suite creates a legacy v1 database with a cached chapter and verifies v2 migration preserves it while adding the metadata store. A separate blocked-upgrade fixture holds a v1 connection open, confirms memory fallback, closes the legacy connection and verifies that a later retry persists new chapters.

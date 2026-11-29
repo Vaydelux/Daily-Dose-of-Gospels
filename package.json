@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
-    "db:seed": "node prisma/seed.ts"
+    "db:seed": "node prisma/seed.ts",
+    "verify:cache": "node scripts/qualify-chapter-cache.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.11.1",
