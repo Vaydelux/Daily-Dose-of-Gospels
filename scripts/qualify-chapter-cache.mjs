@@ -62,7 +62,7 @@ try{
  ["persistent bound and atomic eviction",async()=>{
   const c=await import("/cache.js");
   for(let n=1;n<=270;n++)await c.storeChapter({translationId:"kjv",bookId:"QA",chapter:n,verses:[{text:"fixture"}],highlight:[]});
-  const db=await new Promise((r,j)=>{const q=indexedDB.open("ddog-bible",2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error);});
+  const db=await new Promise((r,j)=>{const q=indexedDB.open("ddog-bible");q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error);});
   const keys=await new Promise((r,j)=>{const q=db.transaction("chapters").objectStore("chapters").getAllKeys();q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error);});
   db.close();return keys.length===250&&keys.includes("kjv:QA:270")&&!keys.includes("kjv:QA:1");
  }],
@@ -99,7 +99,7 @@ try{
   const d=n=>({translationId:"kjv",bookId:"QA",chapter:n,verses:[{text:"fixture"}],highlight:[]});
   await c.storeChapter(d(1));if(!c.peekMemory("kjv","QA",1))return false;
   await new Promise(r=>setTimeout(r,1100));await c.storeChapter(d(2));
-  const db=await new Promise((r,j)=>{const q=original("ddog-bible",1);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error);});
+  const db=await new Promise((r,j)=>{const q=original("ddog-bible");q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error);});
   const q=await new Promise((r,j)=>{const q=db.transaction("chapters").objectStore("chapters").get("kjv:QA:2");q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error);});db.close();return attempts===2&&q.doc.chapter===2;
  }],
  ["prefetch is best effort and failures do not throw",async()=>{
