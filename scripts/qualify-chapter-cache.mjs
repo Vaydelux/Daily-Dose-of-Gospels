@@ -50,6 +50,36 @@ try{
  base="http://127.0.0.1:"+server.address().port;
  // Fixtures use synthetic text, never the upstream Bible API.
  const cases=[
+ ["legacy v1 shelf upgrades without losing chapters",async()=>{
+  const legacy=await new Promise((resolve,reject)=>{
+   const request=indexedDB.open("ddog-bible",1);
+   request.onupgradeneeded=()=>request.result.createObjectStore("chapters");
+   request.onerror=()=>reject(request.error);
+   request.onsuccess=()=>{
+    const db=request.result;const tx=db.transaction("chapters","readwrite");
+    tx.objectStore("chapters").put({doc:{translationId:"kjv",bookId:"QA",chapter:7,verses:[{text:"legacy fixture"}],highlight:[]},at:123},"kjv:QA:7");
+    tx.oncomplete=()=>{db.close();resolve(true);};tx.onerror=()=>reject(tx.error);
+   };
+  });
+  const c=await import("/cache.js");const cached=await c.getCachedChapter("kjv","QA",7);
+  const db=await new Promise((resolve,reject)=>{const q=indexedDB.open("ddog-bible");q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
+  const ok=legacy&&cached?.verses[0]?.text==="legacy fixture"&&db.version===2&&db.objectStoreNames.contains("meta");
+  db.close();return ok;
+ }],
+ ["blocked v1 upgrade falls back and recovers",async()=>{
+  const request=indexedDB.open("ddog-bible",1);
+  request.onupgradeneeded=()=>request.result.createObjectStore("chapters");
+  const legacy=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+  const c=await import("/cache.js");
+  const d=n=>({translationId:"kjv",bookId:"QA",chapter:n,verses:[{text:"fixture"}],highlight:[]});
+  await c.storeChapter(d(1));
+  await new Promise(r=>setTimeout(r,1100));legacy.close();
+  await new Promise(r=>setTimeout(r,50));await c.storeChapter(d(2));
+  const db=await new Promise((resolve,reject)=>{const q=indexedDB.open("ddog-bible");q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
+  const stored=await new Promise((resolve,reject)=>{const q=db.transaction("chapters").objectStore("chapters").get("kjv:QA:2");q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
+  const ok=db.version===2&&stored?.doc?.chapter===2;db.close();return ok;
+ }],
+
  ["memory capacity and update recency",async()=>{
   const c=await import("/cache.js");
   const doc=n=>({translationId:"kjv",bookId:"QA",chapter:n,verses:[{text:"fixture"}],highlight:[]});
