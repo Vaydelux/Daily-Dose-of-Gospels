@@ -5,8 +5,10 @@ counseling chat. Verse & Parable of the Day, a gentle forum, a Christ-centered A
 counselor that prays first, a room of original instrumental worship music, and an
 online **Bible reader** that opens like the real thing — leather cover, gilded 3D
 page-turns, red-letter words of Christ, read-aloud narration, and a three-layer
-lookup (memory → IndexedDB → cached network proxy), with adjacent-chapter prefetch so pages turn instantly
-and stay readable offline.
+lookup (memory → IndexedDB → cached network proxy) with adjacent-chapter prefetch.
+Repeat reads avoid network requests when cached; previously stored chapters may be
+available offline while the browser retains this site's storage. Browser storage
+can still be evicted, so this is not a guarantee of full offline availability.
 
 > “Come to me, all you who are weary and burdened, and I will give you rest.” — Matthew 11:28
 
