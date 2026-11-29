@@ -1,14 +1,15 @@
 /**
  * Client-side chapter cache — the reader's "shelf".
  *
- * Three layers keep page turns instant and reduce calls against bible-api.com's
- * 15-requests-per-30-seconds ceiling:
+ * Three layers reduce repeat network waits and help keep page turns responsive
+ * while respecting bible-api.com's 15-requests-per-30-seconds ceiling:
  *
  *   1. Session memory  — a Map, so flipping back and forth inside one visit
  *                        costs zero network calls.
- *   2. IndexedDB       — visited chapters persist between visits (recency-capped
- *                        at 250 chapters ≈ the Gospels + Psalms + change), and
- *                        remain readable offline.
+ *   2. IndexedDB       — visited chapters may persist between visits while the
+ *                        browser retains origin storage (recency-capped at 250).
+ *                        Cached chapters may be served offline; browser quota
+ *                        and storage eviction remain platform-controlled.
  *   3. Network         — only on a true miss; responses also pass through the
  *                        site's own proxy, which carries an immutable
  *                        `max-age=31536000` browser cache header.
