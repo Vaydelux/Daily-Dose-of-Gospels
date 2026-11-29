@@ -1,0 +1,46 @@
+name: Chapter cache qualification
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/lib/bible/chapter-store.ts"
+      - "scripts/qualify-chapter-cache.mjs"
+      - "package.json"
+      - ".github/workflows/chapter-cache-qualification.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/lib/bible/chapter-store.ts"
+      - "scripts/qualify-chapter-cache.mjs"
+      - "package.json"
+      - ".github/workflows/chapter-cache-qualification.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chapter-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  indexeddb:
+    name: Native IndexedDB qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install application dependencies
+        run: npm ci
+      - name: Install pinned Playwright browser tooling
+        run: |
+          npm install --no-save --no-package-lock playwright@1.65.1
+          npx playwright install --with-deps chromium
+          echo "QUALIFICATION_CHROMIUM=$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"
+      - name: Run native cache qualification
+        run: npm run verify:cache

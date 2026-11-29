@@ -31,8 +31,9 @@ function memKey(translation: string, bookId: string, chapter: number): string {
 /* ─── Layer 2: IndexedDB ──────────────────────────────────────────────────── */
 
 const DB_NAME = "ddog-bible";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = "chapters";
+const META_STORE = "meta";
 const IDB_CAP = 250;
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
@@ -58,6 +59,7 @@ function openDb(): Promise<IDBDatabase | null> {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
+        if (!req.result.objectStoreNames.contains(META_STORE)) req.result.createObjectStore(META_STORE);
       };
       req.onsuccess = () => {
         const db = req.result;
@@ -89,16 +91,22 @@ async function idbGet(key: string): Promise<StoredChapter | null> {
   return new Promise(resolve => {
     let hit: StoredChapter | null = null;
     try {
-      const tx = db.transaction(STORE, "readwrite");
+      const tx = db.transaction([STORE, META_STORE], "readwrite");
       const store = tx.objectStore(STORE);
+      const meta = tx.objectStore(META_STORE);
       const req = store.get(key);
       req.onsuccess = () => {
         const value = req.result as StoredChapter | undefined;
-        if (value?.doc) {
-          hit = value;
-          // Persistent recency reflects shelf reads and writes, not memory hits.
-          store.put({ doc: value.doc, at: Date.now() } satisfies StoredChapter, key);
-        }
+        if (!value?.doc) return;
+        const clock = meta.get("recency");
+        clock.onsuccess = () => {
+          // A database-wide logical clock prevents same-millisecond reads
+          // across tabs from producing ambiguous eviction order.
+          const at = Math.max(Date.now(), Number(clock.result ?? 0) + 1);
+          meta.put(at, "recency");
+          store.put({ doc: value.doc, at } satisfies StoredChapter, key);
+          hit = { doc: value.doc, at };
+        };
       };
       tx.oncomplete = () => resolve(hit);
       tx.onabort = () => resolve(hit);
@@ -115,26 +123,35 @@ async function idbPut(key: string, doc: ReaderDoc): Promise<void> {
   if (!db) return;
   return new Promise(resolve => {
     try {
-      const tx = db.transaction(STORE, "readwrite");
+      const tx = db.transaction([STORE, META_STORE], "readwrite");
       const store = tx.objectStore(STORE);
-      const put = store.put({ doc, at: Date.now() } satisfies StoredChapter, key);
-      put.onsuccess = () => {
-        const count = store.count();
-        count.onsuccess = () => {
-          if (count.result <= IDB_CAP) return;
-          const entries: { key: IDBValidKey; at: number }[] = [];
-          const cursor = store.openCursor();
-          cursor.onsuccess = () => {
-            const item = cursor.result;
-            if (item) {
-              const value = item.value as StoredChapter | undefined;
-              // Preserve the newly written chapter even when timestamps tie.
-              if (item.key !== key) entries.push({ key: item.key, at: value?.at ?? 0 });
-              item.continue();
-              return;
-            }
-            entries.sort((a, b) => a.at - b.at);
-            for (const entry of entries.slice(0, count.result - IDB_CAP)) store.delete(entry.key);
+      const meta = tx.objectStore(META_STORE);
+      const clock = meta.get("recency");
+      clock.onsuccess = () => {
+        const at = Math.max(Date.now(), Number(clock.result ?? 0) + 1);
+        meta.put(at, "recency");
+        const put = store.put({ doc, at } satisfies StoredChapter, key);
+        put.onsuccess = () => {
+          const count = store.count();
+          count.onsuccess = () => {
+            if (count.result <= IDB_CAP) return;
+            const entries: { key: IDBValidKey; at: number }[] = [];
+            const cursor = store.openCursor();
+            cursor.onsuccess = () => {
+              const item = cursor.result;
+              if (item) {
+                const value = item.value as StoredChapter | undefined;
+                // Preserve the newly written chapter; all other recency
+                // values are unique within this database.
+                if (item.key !== key) entries.push({ key: item.key, at: value?.at ?? 0 });
+                item.continue();
+                return;
+              }
+              entries.sort((left, right) => left.at - right.at);
+              for (const entry of entries.slice(0, count.result - IDB_CAP)) {
+                store.delete(entry.key);
+              }
+            };
           };
         };
       };

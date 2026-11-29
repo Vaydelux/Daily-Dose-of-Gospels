@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import ts from "typescript";
 
 // Real IndexedDB in isolated Chromium; no application credentials or network API.
-if (process.argv.includes("--preview") && !(process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "fix/chapter-cache-bounds")) {
+if (process.argv.includes("--preview")) {
   console.log("Chapter cache browser qualification is opt-in.");
   process.exit(0);
 }
@@ -31,7 +31,8 @@ async function check(name,fn){
 }
 let base;
 try{
- const install=spawnSync("npm",["install","--prefix",temp,"--no-save","--no-package-lock","--ignore-scripts","--no-audit","--no-fund","playwright-core@1.65.1","@sparticuz/chromium@141.0.0"],{env,stdio:"inherit",timeout:120000,shell:process.platform==="win32"});
+ const packages = process.env.QUALIFICATION_CHROMIUM ? ["playwright-core@1.65.1"] : ["playwright-core@1.65.1","@sparticuz/chromium@141.0.0"];
+ const install=spawnSync("npm",["install","--prefix",temp,"--no-save","--no-package-lock","--ignore-scripts","--no-audit","--no-fund",...packages],{env,stdio:"inherit",timeout:120000,shell:process.platform==="win32"});
  if(install.error||install.status!==0)throw Error("QA dependencies unavailable");
  const require=createRequire(join(temp,"package.json"));
  const {chromium}=require("playwright-core");
@@ -61,7 +62,7 @@ try{
  ["persistent bound and atomic eviction",async()=>{
   const c=await import("/cache.js");
   for(let n=1;n<=270;n++)await c.storeChapter({translationId:"kjv",bookId:"QA",chapter:n,verses:[{text:"fixture"}],highlight:[]});
-  const db=await new Promise((r,j)=>{const q=indexedDB.open("ddog-bible",1);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error);});
+  const db=await new Promise((r,j)=>{const q=indexedDB.open("ddog-bible",2);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error);});
   const keys=await new Promise((r,j)=>{const q=db.transaction("chapters").objectStore("chapters").getAllKeys();q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error);});
   db.close();return keys.length===250&&keys.includes("kjv:QA:270")&&!keys.includes("kjv:QA:1");
  }],
@@ -71,12 +72,14 @@ try{
   for(let n=1;n<=80;n++)if(!(await c.getCachedChapter("kjv","QA",n)))return false;
   return !c.peekMemory("kjv","QA",160)&&!!c.peekMemory("kjv","QA",80);
  }],
- ["persistent shelf read refreshes recency",async()=>{
-  const c=await import("/cache.js");
-  for(let n=1;n<=250;n++)await c.storeChapter({translationId:"kjv",bookId:"QA",chapter:n,verses:[{text:"fixture"}],highlight:[]});
-  await c.getCachedChapter("kjv","QA",1);
-  await c.storeChapter({translationId:"kjv",bookId:"QA",chapter:251,verses:[{text:"fixture"}],highlight:[]});
-  return !!(await c.getCachedChapter("kjv","QA",1))&&!(await c.getCachedChapter("kjv","QA",2));
+ ["persistent shelf recency stays ordered within one millisecond",async()=>{
+  const c=await import("/cache.js");const originalNow=Date.now;Date.now=()=>1000;
+  try{
+   for(let n=1;n<=250;n++)await c.storeChapter({translationId:"kjv",bookId:"QA",chapter:n,verses:[{text:"fixture"}],highlight:[]});
+   await c.getCachedChapter("kjv","QA",1);
+   await c.storeChapter({translationId:"kjv",bookId:"QA",chapter:251,verses:[{text:"fixture"}],highlight:[]});
+   return !!(await c.getCachedChapter("kjv","QA",1))&&!(await c.getCachedChapter("kjv","QA",2));
+  }finally{Date.now=originalNow;}
  }],
  ["simultaneous cold requests deduplicate",async()=>{
   const c=await import("/cache.js");let calls=0;
